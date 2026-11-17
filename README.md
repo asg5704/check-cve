@@ -1,88 +1,97 @@
+<div align="center">
+
 # CVE Checker
 
-A collection of security vulnerability checkers for frontend-related packages and tools. These scripts help identify vulnerable versions of React, Node.js, and other related packages in your projects.
+**Shell scripts that scan a Node.js project for React Server Components vulnerabilities by comparing declared, locked and installed package versions.**
+
+![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+[Overview](#overview) · [CVE coverage](#cve-coverage) · [How it works](#how-it-works) · [Quickstart](#quickstart) · [Remediation](#remediation)
+
+</div>
+
+---
 
 ## Overview
 
-This repository contains shell scripts that check for critical security vulnerabilities in React Server Components implementations. The scripts analyze your `package.json` and installed packages to detect vulnerable versions and provide remediation guidance.
+Two standalone Bash scripts that check a project for the December 2025 React Server Components vulnerabilities. Run one from your project root and it reports which affected packages you have, which versions are installed, and what to upgrade to.
 
-## CVE Coverage
+- **Three sources of truth.** Checks `package.json`, `package-lock.json` and `node_modules`, since the declared range often differs from what is installed.
+- **No install step.** Plain Bash. `jq` is optional.
+- **Clear exit codes.** Exits non-zero when a vulnerable version is found, so it can run in CI.
+- **Limits.** Version-range matching only. It does not scan source code or confirm that a vulnerable code path is reachable. Only `package-lock.json` is read, not `yarn.lock` or `pnpm-lock.yaml`.
 
-### CVE-2025-55182 / CVE-2025-66478
+## CVE coverage
 
-**Script:** `check-cve-2025-66478.sh`
-**Severity:** Critical (CVSS 10.0)
-**Type:** Remote Code Execution (RCE)
+| | Script | CVEs | Severity | Type |
+| --- | --- | --- | --- | --- |
+| **RCE** | `check-cve-2025-66478.sh` | CVE-2025-55182, CVE-2025-66478 | Critical (CVSS 10.0) | Remote code execution |
+| **DoS and source exposure** | `check-cve-2025-55183-55184-67779.sh` | CVE-2025-55183, CVE-2025-55184, CVE-2025-67779 | High / Medium (CVSS 7.5 / 5.3) | Denial of service, source code exposure |
 
-Critical vulnerability in React Server Components that allows remote code execution.
+References:
 
-**References:**
+- [React advisory: critical RCE](https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components)
+- [Next.js advisory GHSA-9qr9-h5gf-34mp](https://github.com/vercel/next.js/security/advisories/GHSA-9qr9-h5gf-34mp)
+- [React advisory: DoS and source code exposure](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components)
+- [CVE-2025-55183](https://nvd.nist.gov/vuln/detail/CVE-2025-55183), [CVE-2025-55184](https://nvd.nist.gov/vuln/detail/CVE-2025-55184), [CVE-2025-67779](https://nvd.nist.gov/vuln/detail/CVE-2025-67779)
 
-- [React Security Advisory](https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components)
-- [Next.js Security Advisory](https://github.com/vercel/next.js/security/advisories/GHSA-9qr9-h5gf-34mp)
+## How it works
 
-### CVE-2025-55183 / CVE-2025-55184 / CVE-2025-67779
-
-**Script:** `check-cve-2025-55183-55184-67779.sh`
-**Severity:** High/Medium (CVSS 7.5 / 5.3)
-**Type:** Denial of Service (DoS) and Source Code Exposure
-
-Multiple vulnerabilities in React Server Components:
-
-**References:**
-
-- [React Security Advisory](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components)
-- [CVE-2025-55184](https://nvd.nist.gov/vuln/detail/CVE-2025-55184)
-- [CVE-2025-67779](https://nvd.nist.gov/vuln/detail/CVE-2025-67779)
-- [CVE-2025-55183](https://nvd.nist.gov/vuln/detail/CVE-2025-55183)
-
-## Usage
-
-Run the scripts from the root directory of your Node.js project:
-
-```bash
-# Check for RCE vulnerability (CVE-2025-55182 / CVE-2025-66478)
-./check-cve-2025-66478.sh
-
-# Check for DoS and Source Code Exposure (CVE-2025-55183 / CVE-2025-55184 / CVE-2025-67779)
-./check-cve-2025-55183-55184-67779.sh
+```mermaid
+flowchart LR
+    A[package.json] --> D[Compare against<br/>vulnerable ranges]
+    B[package-lock.json] --> D
+    C[node_modules] --> D
+    D --> E[Report and<br/>exit code]
 ```
 
-## Requirements
+1. **Declared version.** Reads the dependency range for `next`, `react` and related packages from `package.json`.
+2. **Locked version.** Reads the resolved version from `package-lock.json` (needs `jq`).
+3. **Installed version.** Falls back to `node_modules/<pkg>/package.json`.
+4. **Compare.** Matches versions against the known vulnerable ranges, including framework-to-React dependency relationships.
+5. **Report.** Prints color-coded status, the patched version to move to, remediation steps and advisory links. Exits 1 if vulnerable, 0 otherwise.
 
-- `bash` shell
-- `package.json` in the current directory
-- Optional: `jq` for enhanced JSON parsing (the scripts work without it but are more accurate with it)
+## Quickstart
 
-## What the Scripts Check
+### Prerequisites
 
-The scripts analyze your project for:
+- `bash`
+- A `package.json` in the directory you run from
+- Optional: `jq` for more accurate version parsing
 
-1. Package versions in `package.json`
-2. Actual installed versions in `package-lock.json`
-3. Installed versions in `node_modules`
-4. Vulnerable version ranges for all affected packages
-5. Dependency relationships between frameworks and React
+### Run
 
-## Output
+Run from the root of the project you want to check:
 
-Each script provides:
+```bash
+# RCE (CVE-2025-55182 / CVE-2025-66478)
+/path/to/check-cve/check-cve-2025-66478.sh
 
-- Color-coded vulnerability status
-- Specific vulnerable packages and versions found
-- Recommended patched versions
-- Remediation steps
-- Links to official security advisories
+# DoS and source code exposure (CVE-2025-55183 / CVE-2025-55184 / CVE-2025-67779)
+/path/to/check-cve/check-cve-2025-55183-55184-67779.sh
+```
+
+## Project structure
+
+```
+check-cve/
+├── check-cve-2025-66478.sh                 # RCE checker
+├── check-cve-2025-55183-55184-67779.sh     # DoS / source exposure checker
+├── LICENSE
+└── README.md
+```
 
 ## Remediation
 
-If vulnerabilities are detected:
+If a script reports a vulnerable version:
 
-1. Update affected packages to patched versions
-2. Run `npm audit fix --force` or `yarn upgrade`
-3. Verify the fix by running the appropriate checker script again
-4. For CVE-2025-55183, review Server Functions for hardcoded secrets that may have been exposed
+1. Upgrade the affected packages to the patched versions the script prints.
+2. Reinstall (`npm audit fix --force` or `yarn upgrade`) and run the script again to confirm.
+3. For CVE-2025-55183, review Server Functions for hardcoded secrets, since source code may have been exposed.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
